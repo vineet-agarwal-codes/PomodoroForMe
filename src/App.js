@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import './App.css';
 import PomodoroTimer from './components/PomodoroTimer';
+import BreakOverlay from './components/BreakOverlay';
 import useTing from './hooks/useTing';
 import useBreakAudio from './hooks/useBreakAudio';
 
@@ -16,10 +17,32 @@ function App() {
   const { playTing } = useTing();
   useBreakAudio(phase, timeLeft, isRunning);
 
-  // useRef to store values that shouldn't trigger re-renders
-  const startTimeRef = useRef(null);      // when did the current session start?
-  const remainingRef = useRef(FOCUS_DURATION); // how much time was left when we (re)started?
-  const phaseRef = useRef('focus');       // current phase (ref so useEffect always sees latest)
+  const startTimeRef = useRef(null);
+  const remainingRef = useRef(FOCUS_DURATION);
+  const phaseRef = useRef('focus');
+
+  const handleSkipBreak = ({ focusDuration }) => {
+    setIsRunning(false);
+    setPhase('focus');
+    setTimeLeft(focusDuration);
+    remainingRef.current = focusDuration;
+    startTimeRef.current = null;
+    setTimeout(() => {
+      remainingRef.current = focusDuration;
+      setIsRunning(true);
+    }, 50);
+  };
+
+  useEffect(() => {
+    window.electronAPI?.notifyPhase(phase, timeLeft, FOCUS_DURATION);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+
+  useEffect(() => {
+    if (!window.electronAPI) return;
+    window.electronAPI.onSkipBreak(handleSkipBreak);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     // Keep phaseRef in sync with phase state
@@ -102,7 +125,15 @@ function App() {
   };
 
   return (
-    <PomodoroTimer
+    <>
+      {phase === 'break' && (
+        <BreakOverlay
+          timeLeft={timeLeft}
+          maxFocusDuration={FOCUS_DURATION}
+          onSkipBreak={handleSkipBreak}
+        />
+      )}
+      <PomodoroTimer
       timeDisplay={formatTime(timeLeft)}
       timeLeft={timeLeft}
       totalDuration={phase === 'focus' ? FOCUS_DURATION : BREAK_DURATION}
@@ -113,6 +144,7 @@ function App() {
       onPause={handlePause}
       onReset={handleReset}
     />
+    </>
   );
 }
 
